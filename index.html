@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Noel · 粉色粒子圣诞树</title>
+<meta name="theme-color" content="#050108">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600&display=swap">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
+  }
+}
+</script>
+<style>
+  :root {
+    --site-bg: #000000;
+    --site-fg: #efe7ee;
+    --site-accent: #ff8fc6;
+    --site-on-accent: #fff2f8;
+    --site-surface: rgba(40, 8, 24, .55);
+    --site-muted: #cbb6c4;
+    --site-border: rgba(255, 150, 200, .45);
+    --site-font: 'Noto Serif SC', serif;
+    --site-radius: 999px;
+    --site-space: 1;
+    --site-type: 1;
+    --site-motion: 1;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: var(--site-bg); overflow: hidden; font-family: var(--site-font); }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, transparent 52%, rgba(0,0,0,.62) 100%);
+  }
+
+  /* ------- 左侧代码面板 ------- */
+  #codePanel {
+    position: fixed; left: 3.2vw; top: 7vh; width: min(350px, 30vw);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: calc(clamp(11px, 1.02vw, 14px) * var(--site-type, 1));
+    line-height: 1.9; color: var(--site-muted); user-select: none;
+    opacity: 0; transition: opacity calc(1s * var(--site-motion, 1)) ease;
+  }
+  #codePanel.on { opacity: 1; }
+  #codePanel .fname {
+    color: var(--site-fg); font-size: .95em; letter-spacing: .08em;
+    padding-bottom: calc(8px * var(--site-space, 1));
+    border-bottom: 1px solid color-mix(in srgb, var(--site-border) 50%, transparent);
+    margin-bottom: calc(14px * var(--site-space, 1)); opacity: .75;
+  }
+  .line { white-space: pre; min-height: 1.9em; }
+  .ln { display: inline-block; width: 2.2em; color: #6d5b66; text-align: right; margin-right: 1.1em; }
+  .kw { color: var(--site-accent); }
+  .id { color: #e8dbe4; }
+  .str { color: #ffc9e2; }
+  .cm { color: #8f7386; font-style: italic; }
+  .pn { color: #b192a3; }
+  .cursor {
+    display: inline-block; width: .6em; height: 1.05em;
+    background: var(--site-accent); opacity: .85; vertical-align: -.16em; margin-left: 2px;
+    animation: blink calc(1s * var(--site-motion, 1)) steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ------- 右侧祝福文案 ------- */
+  #greeting {
+    position: fixed; right: 6vw; top: 15vh; max-width: min(46vw, 580px);
+    color: var(--site-fg); user-select: none; pointer-events: none; text-align: left;
+  }
+  #greeting .mc {
+    font-family: 'Great Vibes', cursive;
+    font-size: calc(clamp(42px, 5.6vw, 78px) * var(--site-type, 1)); line-height: 1.1; color: var(--site-on-accent);
+    text-shadow: 0 0 24px rgba(255,160,205,.5), 0 0 64px rgba(255,120,180,.28);
+    opacity: 0; animation: fadeUp calc(1.6s * var(--site-motion, 1)) ease calc(.9s * var(--site-motion, 1)) forwards;
+  }
+  #greeting .to {
+    font-weight: 600; font-size: calc(clamp(15px, 1.55vw, 22px) * var(--site-type, 1));
+    letter-spacing: .16em; margin-top: calc(2.1em * var(--site-space, 1));
+    text-shadow: 0 0 14px rgba(255,170,210,.4);
+    opacity: 0; animation: fadeUp calc(1.4s * var(--site-motion, 1)) ease calc(1.7s * var(--site-motion, 1)) forwards;
+  }
+  #greeting .body {
+    font-size: calc(clamp(13px, 1.3vw, 19px) * var(--site-type, 1)); line-height: 2.35;
+    margin-top: calc(.9em * var(--site-space, 1));
+    text-shadow: 0 0 12px rgba(255,170,210,.28);
+    opacity: 0; animation: fadeUp calc(1.6s * var(--site-motion, 1)) ease calc(2.3s * var(--site-motion, 1)) forwards;
+  }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  /* ------- 底部 UI ------- */
+  #hint {
+    position: fixed; bottom: 2.6vh; left: 50%; transform: translateX(-50%);
+    font-family: 'JetBrains Mono', monospace; font-size: calc(12px * var(--site-type, 1));
+    color: color-mix(in srgb, var(--site-muted) 55%, transparent); letter-spacing: .1em; white-space: nowrap;
+    pointer-events: none;
+  }
+  #camBtn {
+    position: fixed; right: 2.2vw; bottom: 2.6vh; z-index: 20;
+    padding: calc(10px * var(--site-space, 1)) calc(20px * var(--site-space, 1));
+    border-radius: var(--site-radius, 999px);
+    border: 1px solid var(--site-border);
+    background: var(--site-surface); color: var(--site-on-accent);
+    font-size: calc(13px * var(--site-type, 1)); letter-spacing: .06em; cursor: pointer;
+    font-family: var(--site-font);
+    backdrop-filter: blur(6px); transition: all calc(.3s * var(--site-motion, 1)) ease;
+  }
+  #camBtn:hover { background: rgba(80,15,45,.7); box-shadow: 0 0 18px rgba(255,130,190,.35); }
+  #camBtn:disabled { cursor: wait; opacity: .75; }
+  #camBtn.ok { border-color: rgba(140,255,190,.5); color: #c8ffe0; }
+  #gestureChip {
+    position: fixed; left: 2.2vw; bottom: 2.6vh; z-index: 20;
+    padding: calc(8px * var(--site-space, 1)) calc(16px * var(--site-space, 1));
+    border-radius: var(--site-radius, 999px);
+    background: var(--site-surface); border: 1px solid var(--site-border);
+    color: var(--site-accent); font-size: calc(12px * var(--site-type, 1)); letter-spacing: .04em;
+    opacity: 0; transition: opacity calc(.6s * var(--site-motion, 1)) ease; pointer-events: none;
+  }
+  #gestureChip.on { opacity: 1; }
+
+  .ui-hidden #codePanel, .ui-hidden #greeting, .ui-hidden #hint,
+  .ui-hidden #camBtn, .ui-hidden #gestureChip { opacity: 0 !important; transition: opacity calc(.5s * var(--site-motion, 1)); }
+
+  @media (prefers-reduced-motion: reduce) {
+    #greeting .mc, #greeting .to, #greeting .body { animation: none; opacity: 1; }
+    .cursor { animation: none; }
+  }
+
+  @media (max-width: 900px) {
+    #codePanel { display: none; }
+    #greeting { right: auto; left: 7vw; top: auto; bottom: 11vh; max-width: 86vw; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="vignette"></div>
+
+  <div id="codePanel">
+    <div class="fname">noel.js</div>
+  </div>
+
+  <div id="greeting">
+    <div class="mc">Merry Christmas</div>
+    <div class="to">TO：娇娇姐</div>
+    <div class="body">
+      我们的知心大姐姐，理性与感性并存，<br>
+      圣诞快乐！考研，上上上岸！<br>
+      我们永远在你身边，大胆放心冲冲冲！
+    </div>
+  </div>
+
+  <div id="hint">点击画面 / 空格：蝴蝶飞散 ⇄ 聚拢成树　｜　开启摄像头可手势控制　｜　H 隐藏文字</div>
+  <button id="camBtn">✋ 启用摄像头手势</button>
+  <div id="gestureChip">手势准备中…</div>
+
+  <video id="camVideo" playsinline muted style="display:none"></video>
+
+<script type="module">
+import * as THREE from 'three';
+import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+
+/* ============================================================
+ *  基础场景
+ * ============================================================ */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
+camera.position.set(0, 6.4, 23);
+camera.lookAt(0, 6.2, 0);
+
+const clock = new THREE.Clock();
+let T = 0;
+
+/* ============================================================
+ *  程序化纹理
+ * ============================================================ */
+function makeDotTexture(size = 64) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.7, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeGlowTexture(size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.5)');
+  g.addColorStop(0.6, 'rgba(255,255,255,0.12)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeButterflyTexture() {
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  ctx.translate(s / 2, s / 2);
+  ctx.shadowColor = 'rgba(255,140,200,0.95)';
+  ctx.shadowBlur = 12;
+  const grad = ctx.createLinearGradient(0, -34, 0, 34);
+  grad.addColorStop(0, '#fff0f8');
+  grad.addColorStop(0.45, '#ffb6da');
+  grad.addColorStop(1, '#ff7ab8');
+  const wing = (sx) => {
+    ctx.save();
+    ctx.scale(sx, 1);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(-24, -12, 24, 15, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-15, 14, 16, 11, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  wing(1);
+  wing(-1);
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = '#fff4fa';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 3.4, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,235,246,.9)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-1, -12); ctx.quadraticCurveTo(-8, -24, -13, -26); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1, -12); ctx.quadraticCurveTo(8, -24, 13, -26); ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const dotTex = makeDotTexture();
+const glowTex = makeGlowTexture();
+const bfTex = makeButterflyTexture();
+
+/* ============================================================
+ *  树参数 & 粒子几何
+ * ============================================================ */
+const H = 12;      // 树高
+const RBASE = 4.6; // 底部半径
+const FOLIAGE = 9000;
+const RIBBON = 1600;
+const GIFT_PTS = 700;
+const COUNT = FOLIAGE + RIBBON + GIFT_PTS;
+
+const posArr = new Float32Array(COUNT * 3);
+const colArr = new Float32Array(COUNT * 3);
+const sizeArr = new Float32Array(COUNT);
+const phaseArr = new Float32Array(COUNT);
+const twinkleArr = new Float32Array(COUNT);
+const scatterArr = new Float32Array(COUNT * 3);
+
+const C_DEEP = new THREE.Color(0xff5ea6);
+const C_MID = new THREE.Color(0xff9ecf);
+const C_LIGHT = new THREE.Color(0xffd3e6);
+const C_WHITE = new THREE.Color(0xfff2f8);
+const tmpC = new THREE.Color();
+
+function pickPink(out, deepBias = 0) {
+  const r = Math.random();
+  if (r < 0.06 + deepBias) out.copy(C_WHITE);
+  else if (r < 0.45) out.copy(C_LIGHT);
+  else if (r < 0.82) out.copy(C_MID);
+  else out.copy(C_DEEP);
+  return out;
+}
+
+function setScatter(i, x, y, z, boost = 1) {
+  const dir = new THREE.Vector3(x, (y - H * 0.45) * 0.6, z);
+  if (dir.lengthSq() < 1e-6) dir.set(Math.random() - 0.5, Math.random(), Math.random() - 0.5);
+  dir.normalize().multiplyScalar((2.2 + Math.random() * 6.5) * boost);
+  dir.y += Math.random() * 2.5 - 0.8;
+  scatterArr[i * 3] = dir.x;
+  scatterArr[i * 3 + 1] = dir.y;
+  scatterArr[i * 3 + 2] = dir.z;
+}
+
+let idx = 0;
+// ---- 树冠 ----
+for (let n = 0; n < FOLIAGE; n++, idx++) {
+  const u = Math.random();
+  const y = u * H + (Math.random() - 0.5) * 0.18;
+  const Rr = RBASE * (1 - u);
+  const band = 0.72 + 0.38 * Math.pow(Math.random(), 1.6);
+  const r = Math.max(0.03, Rr * band);
+  const a = Math.random() * Math.PI * 2;
+  const x = Math.cos(a) * r;
+  const z = Math.sin(a) * r;
+  posArr[idx * 3] = x;
+  posArr[idx * 3 + 1] = y;
+  posArr[idx * 3 + 2] = z;
+  pickPink(tmpC);
+  colArr[idx * 3] = tmpC.r;
+  colArr[idx * 3 + 1] = tmpC.g;
+  colArr[idx * 3 + 2] = tmpC.b;
+  const sparkle = Math.random() < 0.07;
+  sizeArr[idx] = sparkle ? 1.35 + Math.random() * 0.8 : 0.5 + Math.random() * 0.95;
+  phaseArr[idx] = Math.random();
+  twinkleArr[idx] = Math.random();
+  setScatter(idx, x, y, z);
+}
+// ---- 螺旋丝带 ----
+const TURNS = 5;
+for (let n = 0; n < RIBBON; n++, idx++) {
+  const u = n / RIBBON;
+  const y = u * H;
+  const ang = u * Math.PI * 2 * TURNS + 0.6;
+  const r = RBASE * 1.04 * (1 - u) + 0.06;
+  const jx = (Math.random() - 0.5) * 0.09;
+  const jy = (Math.random() - 0.5) * 0.09;
+  const x = Math.cos(ang) * r + jx;
+  const z = Math.sin(ang) * r + jy;
+  posArr[idx * 3] = x;
+  posArr[idx * 3 + 1] = y;
+  posArr[idx * 3 + 2] = z;
+  tmpC.copy(Math.random() < 0.5 ? C_WHITE : C_LIGHT);
+  colArr[idx * 3] = tmpC.r;
+  colArr[idx * 3 + 1] = tmpC.g;
+  colArr[idx * 3 + 2] = tmpC.b;
+  sizeArr[idx] = 1.3 + Math.random() * 0.8;
+  phaseArr[idx] = Math.random();
+  twinkleArr[idx] = Math.random();
+  setScatter(idx, x, y, z, 1.25);
+}
+// ---- 底部礼物盒 ----
+const GIFT_Y = 0.42, GIFT_HALF = 0.42;
+for (let n = 0; n < GIFT_PTS; n++, idx++) {
+  const face = Math.floor(Math.random() * 6);
+  const a = Math.random() * 2 - 1;
+  const b = Math.random() * 2 - 1;
+  let x, y, z;
+  if (face === 0) { x = a * GIFT_HALF; y = GIFT_Y + b * GIFT_HALF; z = GIFT_HALF; }
+  else if (face === 1) { x = a * GIFT_HALF; y = GIFT_Y + b * GIFT_HALF; z = -GIFT_HALF; }
+  else if (face === 2) { x = GIFT_HALF; y = GIFT_Y + b * GIFT_HALF; z = a * GIFT_HALF; }
+  else if (face === 3) { x = -GIFT_HALF; y = GIFT_Y + b * GIFT_HALF; z = a * GIFT_HALF; }
+  else if (face === 4) { x = a * GIFT_HALF; y = GIFT_Y + GIFT_HALF; z = b * GIFT_HALF; }
+  else { x = a * GIFT_HALF; y = GIFT_Y - GIFT_HALF; z = b * GIFT_HALF; }
+  posArr[idx * 3] = x;
+  posArr[idx * 3 + 1] = y;
+  posArr[idx * 3 + 2] = z;
+  const isRibbon = Math.abs(x) < 0.06 || Math.abs(y - GIFT_Y) < 0.045;
+  tmpC.copy(isRibbon ? C_WHITE : C_DEEP);
+  colArr[idx * 3] = tmpC.r;
+  colArr[idx * 3 + 1] = tmpC.g;
+  colArr[idx * 3 + 2] = tmpC.b;
+  sizeArr[idx] = 0.5 + Math.random() * 0.45;
+  phaseArr[idx] = Math.random();
+  twinkleArr[idx] = Math.random() * 0.5;
+  setScatter(idx, x, y, z, 0.7);
+}
+
+const treeGeo = new THREE.BufferGeometry();
+treeGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+treeGeo.setAttribute('aColor', new THREE.BufferAttribute(colArr, 3));
+treeGeo.setAttribute('aSize', new THREE.BufferAttribute(sizeArr, 1));
+treeGeo.setAttribute('aPhase', new THREE.BufferAttribute(phaseArr, 1));
+treeGeo.setAttribute('aTwinkle', new THREE.BufferAttribute(twinkleArr, 1));
+treeGeo.setAttribute('aScatter', new THREE.BufferAttribute(scatterArr, 3));
+
+const treeUniforms = {
+  uTime: { value: 0 },
+  uProgress: { value: 1 },
+  uMap: { value: dotTex },
+  uPixelRatio: { value: renderer.getPixelRatio() }
+};
+
+const treeMat = new THREE.ShaderMaterial({
+  uniforms: treeUniforms,
+  vertexShader: `
+    attribute float aSize;
+    attribute float aPhase;
+    attribute float aTwinkle;
+    attribute vec3 aScatter;
+    attribute vec3 aColor;
+    uniform float uTime;
+    uniform float uProgress;
+    uniform float uPixelRatio;
+    varying float vAlpha;
+    varying vec3 vColor;
+    void main() {
+      vec3 p = position;
+      float s = uProgress;
+      float ang = s * 2.4;
+      mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+      vec2 off = rot * aScatter.xz;
+      p += vec3(off.x, aScatter.y, off.y) * s;
+      p.x += sin(uTime * 0.8 + aPhase * 6.283) * 0.015 * (1.0 - s);
+      p.z += cos(uTime * 0.7 + aPhase * 6.283) * 0.015 * (1.0 - s);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float tw = 0.62 + 0.38 * sin(uTime * (1.6 + aTwinkle * 2.2) + aPhase * 6.283);
+      vAlpha = mix(tw, tw * 0.5, s);
+      vColor = aColor;
+      gl_PointSize = aSize * uPixelRatio * (138.0 / -mv.z) * (1.0 + s * 0.55);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    varying float vAlpha;
+    varying vec3 vColor;
+    void main() {
+      vec4 t = texture2D(uMap, gl_PointCoord);
+      float a = t.a * vAlpha;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(vColor * (0.85 + 0.35 * a), a);
+    }
+  `,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+
+const tree = new THREE.Points(treeGeo, treeMat);
+scene.add(tree);
+
+/* ============================================================
+ *  心形树顶
+ * ============================================================ */
+const HEART_N = 800;
+const heartPos = new Float32Array(HEART_N * 3);
+const K = 0.052;
+for (let i = 0; i < HEART_N; i++) {
+  const t = Math.random() * Math.PI * 2;
+  const rf = Math.pow(Math.random(), 0.4);
+  const hx = 16 * Math.pow(Math.sin(t), 3);
+  const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+  heartPos[i * 3] = hx * K * rf;
+  heartPos[i * 3 + 1] = (hy + 6) * K * rf;
+  heartPos[i * 3 + 2] = (Math.random() - 0.5) * 0.1 * rf;
+}
+const heartGeo = new THREE.BufferGeometry();
+heartGeo.setAttribute('position', new THREE.BufferAttribute(heartPos, 3));
+const heartMat = new THREE.PointsMaterial({
+  map: dotTex, color: 0xffb8d8, size: 0.17, sizeAttenuation: true,
+  transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const heart = new THREE.Points(heartGeo, heartMat);
+heart.position.set(0, H + 0.55, 0);
+scene.add(heart);
+
+/* ============================================================
+ *  地面光晕 & 背景光晕
+ * ============================================================ */
+const groundGlow = new THREE.Mesh(
+  new THREE.PlaneGeometry(15, 4.8),
+  new THREE.MeshBasicMaterial({
+    map: glowTex, color: 0xff7fb8, transparent: true, opacity: 0.34,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+groundGlow.rotation.x = -Math.PI / 2;
+groundGlow.position.y = 0.02;
+scene.add(groundGlow);
+
+const backGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTex, color: 0xff77b5, transparent: true, opacity: 0.15,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+backGlow.scale.set(27, 21, 1);
+backGlow.position.set(0, 6.2, -7);
+scene.add(backGlow);
+
+/* ============================================================
+ *  雪花 & 星空
+ * ============================================================ */
+const SNOW_N = 900;
+const snowPos = new Float32Array(SNOW_N * 3);
+const snowData = [];
+for (let i = 0; i < SNOW_N; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 38;
+  snowPos[i * 3 + 1] = Math.random() * 26;
+  snowPos[i * 3 + 2] = (Math.random() - 0.6) * 24;
+  snowData.push({ v: 0.35 + Math.random() * 1.0, ph: Math.random() * 6.28 });
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+  map: dotTex, color: 0xffffff, size: 0.15, sizeAttenuation: true,
+  transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending
+}));
+scene.add(snow);
+
+const STAR_N = 450;
+const starPos = new Float32Array(STAR_N * 3);
+for (let i = 0; i < STAR_N; i++) {
+  const r = 45 + Math.random() * 40;
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.acos(2 * Math.random() - 1);
+  starPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+  starPos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.9;
+  starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+  map: dotTex, color: 0xdfe7ff, size: 0.5, sizeAttenuation: true,
+  transparent: true, opacity: 0.65, depthWrite: false
+}));
+scene.add(stars);
+
+/* ============================================================
+ *  蝴蝶群
+ * ============================================================ */
+const BF_N = 150;
+const butterflies = [];
+const bfGroup = new THREE.Group();
+scene.add(bfGroup);
+const tmpV = new THREE.Vector3();
+const tmpV2 = new THREE.Vector3();
+
+function randomTreePoint(out) {
+  const u = Math.random();
+  const y = u * H;
+  const Rr = RBASE * (1 - u);
+  const band = 0.72 + 0.38 * Math.pow(Math.random(), 1.6);
+  const r = Math.max(0.03, Rr * band);
+  const a = Math.random() * Math.PI * 2;
+  return out.set(Math.cos(a) * r, y, Math.sin(a) * r);
+}
+
+for (let i = 0; i < BF_N; i++) {
+  const mat = new THREE.SpriteMaterial({
+    map: bfTex, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const sp = new THREE.Sprite(mat);
+  sp.visible = false;
+  bfGroup.add(sp);
+  butterflies.push({
+    sp, mat,
+    home: new THREE.Vector3(),
+    vel: new THREE.Vector3(),
+    phase: Math.random() * 6.28,
+    base: 0.5 + Math.random() * 0.65,
+    mode: 'idle'
+  });
+}
+
+function spawnButterflies(scattered) {
+  butterflies.forEach((b) => {
+    b.home.copy(randomTreePoint(tmpV));
+    if (scattered) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 7 + Math.random() * 11;
+      b.sp.position.set(Math.cos(a) * r, 0.8 + Math.random() * 11, Math.sin(a) * r * 0.7);
+      b.vel.set(0, 0, 0);
+      b.mode = 'homing';
+      b.mat.opacity = 1;
+    } else {
+      b.sp.position.copy(b.home);
+      tmpV2.copy(b.home).sub(tmpV.set(0, b.home.y * 0.55, 0)).normalize();
+      tmpV2.x += (Math.random() - 0.5) * 1.1;
+      tmpV2.z += (Math.random() - 0.5) * 1.1;
+      tmpV2.y += Math.random() * 1.0;
+      tmpV2.normalize();
+      b.vel.copy(tmpV2).multiplyScalar(1.8 + Math.random() * 3.4);
+      b.mode = 'free';
+      b.mat.opacity = 1;
+    }
+    b.sp.visible = true;
+    b.sp.scale.setScalar(b.base);
+  });
+}
+
+function updateButterflies(dt) {
+  for (const b of butterflies) {
+    if (!b.sp.visible) continue;
+    const p = b.sp.position;
+    if (b.mode === 'free') {
+      p.addScaledVector(b.vel, dt);
+      b.vel.multiplyScalar(0.985);
+      b.vel.y += (Math.sin(T * 2 + b.phase) * 0.35 - 0.1) * dt;
+      p.x += Math.sin(T * 1.6 + b.phase) * 0.5 * dt;
+      p.y += Math.cos(T * 1.25 + b.phase * 1.7) * 0.32 * dt;
+      if (p.length() > 42) b.mat.opacity = Math.max(0, b.mat.opacity - dt * 0.6);
+      if (b.mat.opacity <= 0.01) { b.sp.visible = false; b.mode = 'idle'; continue; }
+    } else if (b.mode === 'homing') {
+      tmpV2.copy(b.home).sub(p);
+      const d = tmpV2.length();
+      if (d < 0.35) {
+        b.sp.visible = false;
+        b.mode = 'idle';
+        continue;
+      }
+      tmpV2.normalize().multiplyScalar(Math.min(4.0, 1.0 + d * 0.6));
+      b.vel.lerp(tmpV2, Math.min(1, dt * 4));
+      p.addScaledVector(b.vel, dt);
+      b.mat.opacity = Math.min(1, d * 0.7);
+    }
+    const flap = 0.5 + 0.5 * Math.abs(Math.sin(T * 9 + b.phase * 3));
+    b.sp.scale.set(b.base * flap * 1.15, b.base * (0.9 + 0.1 * Math.sin(T * 9 + b.phase * 3)), 1);
+    b.mat.rotation = 0.28 * Math.sin(T * 2.4 + b.phase);
+  }
+}
+
+/* ============================================================
+ *  状态机：聚拢 ⇄ 炸开
+ * ============================================================ */
+let target = 0;   // 0 树形 / 1 炸开
+let prog = 1;     // 从散开状态开场聚拢
+
+function explode() {
+  if (target === 1) return;
+  target = 1;
+  spawnButterflies(false);
+}
+function assemble() {
+  if (target === 0) return;
+  target = 0;
+  for (const b of butterflies) {
+    if (b.sp.visible && b.mode === 'free') b.mode = 'homing';
+  }
+}
+function toggle() {
+  target === 0 ? explode() : assemble();
+}
+
+window.noel = { explode, assemble }; // 方便调试/二次开发
+
+const hintEl = document.getElementById('hint');
+canvas.addEventListener('click', toggle);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); toggle(); }
+  else if (e.key === 't' || e.key === 'T') explode();
+  else if (e.key === 's' || e.key === 'S') assemble();
+  else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('ui-hidden');
+});
+
+/* ============================================================
+ *  摄像头 & 手势
+ * ============================================================ */
+const camBtn = document.getElementById('camBtn');
+const chip = document.getElementById('gestureChip');
+const video = document.getElementById('camVideo');
+
+let handLandmarker = null;
+let cameraOn = false;
+let lastDetect = 0;
+let lastGesture = 'none';
+let stableFrames = 0;
+let lastTrigger = 0;
+
+async function enableCamera() {
+  camBtn.disabled = true;
+  camBtn.textContent = '正在启用摄像头…';
+  chip.classList.add('on');
+  chip.textContent = '正在加载手势模型…';
+  try {
+    if (!handLandmarker) {
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm'
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        numHands: 1
+      });
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480 }
+    });
+    video.srcObject = stream;
+    await video.play();
+    cameraOn = true;
+    camBtn.textContent = '✋ 手势已启用';
+    camBtn.classList.add('ok');
+    chip.textContent = '🖐 张开手掌 → 蝴蝶飞散 · ✊ 握拳 → 聚拢成树';
+  } catch (err) {
+    console.error(err);
+    camBtn.disabled = false;
+    camBtn.textContent = '摄像头不可用 · 点画面或按空格';
+    chip.textContent = '没有摄像头也能玩：点击画面 / 空格切换';
+  }
+}
+camBtn.addEventListener('click', enableCamera);
+
+function detectGesture() {
+  if (!cameraOn || !handLandmarker || video.readyState < 2) return;
+  const now = performance.now();
+  if (now - lastDetect < 100) return;
+  lastDetect = now;
+  let res;
+  try {
+    res = handLandmarker.detectForVideo(video, now);
+  } catch { return; }
+  if (!res.landmarks || !res.landmarks.length) { stableFrames = 0; return; }
+  const lm = res.landmarks[0];
+  const tips = [8, 12, 16, 20];
+  const pips = [6, 10, 14, 18];
+  let ext = 0;
+  for (let i = 0; i < 4; i++) {
+    if (lm[tips[i]].y < lm[pips[i]].y - 0.025) ext++;
+  }
+  const g = ext >= 4 ? 'open' : (ext <= 1 ? 'fist' : 'mid');
+  if (g === lastGesture) stableFrames++;
+  else { lastGesture = g; stableFrames = 1; }
+  if (stableFrames === 4) {
+    if (g === 'open' && target === 0 && now - lastTrigger > 1400) {
+      explode();
+      lastTrigger = now;
+      chip.textContent = '🖐 散作蝴蝶…';
+    } else if (g === 'fist' && target === 1 && now - lastTrigger > 1400) {
+      assemble();
+      lastTrigger = now;
+      chip.textContent = '✊ 聚拢成树…';
+    }
+  }
+}
+
+/* ============================================================
+ *  左侧代码打字机
+ * ============================================================ */
+const codeLines = [
+  [['// Christmas Eve 🎄', 'cm']],
+  [['const ', 'kw'], ['tree', 'id'], [' = ', 'pn'], ['new ', 'kw'], ['Pine', 'id'], ['();', 'pn']],
+  [],
+  [['const ', 'kw'], ['light', 'id'], [' = ', 'pn'], ['gift', 'id'], ['.', 'pn'], ['open', 'id'], ['();', 'pn']],
+  [['await ', 'kw'], ['light', 'id'], ['.', 'pn'], ['spiral', 'id'], ['();', 'pn']],
+  [['const ', 'kw'], ['dust', 'id'], [' = ', 'pn'], ['light', 'id'], ['.', 'pn'], ['scatter', 'id'], ['();', 'pn']],
+  [['await ', 'kw'], ['dust', 'id'], ['.', 'pn'], ['gather', 'id'], ['();', 'pn']],
+  [],
+  [['tree', 'id'], ['.', 'pn'], ['formFrom', 'id'], ['(', 'pn'], ['dust', 'id'], [');', 'pn']],
+  [],
+  [['await ', 'kw'], ['dust', 'id'], ['.', 'pn'], ['trace', 'id'], ['(', 'pn'], ['ribbon', 'id'], [');', 'pn']],
+  [['tree', 'id'], ['.', 'pn'], ['tip', 'id'], [' = ', 'pn'], ['heart', 'id'], ['(', 'pn'], ['dust', 'id'], [');', 'pn']],
+  [['write', 'id'], ['(', 'pn'], ['"Merry Christmas"', 'str'], [');', 'pn']]
+];
+
+const panel = document.getElementById('codePanel');
+
+function typeCode() {
+  panel.classList.add('on');
+  let li = 0, si = 0, ci = 0;
+  let curLine = null, curSpan = null;
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+
+  function step() {
+    if (li >= codeLines.length) { cursor.remove(); return; }
+    const segs = codeLines[li];
+    if (!curLine) {
+      curLine = document.createElement('div');
+      curLine.className = 'line';
+      const num = document.createElement('span');
+      num.className = 'ln';
+      num.textContent = String(li + 1);
+      curLine.appendChild(num);
+      curLine.appendChild(cursor);
+      panel.appendChild(curLine);
+    }
+    if (segs.length === 0 || si >= segs.length) {
+      li++; si = 0; ci = 0; curLine = null; curSpan = null;
+      setTimeout(step, segs.length === 0 ? 240 : 280);
+      return;
+    }
+    if (!curSpan) {
+      curSpan = document.createElement('span');
+      curSpan.className = segs[si][1];
+      curLine.insertBefore(curSpan, cursor);
+    }
+    const text = segs[si][0];
+    curSpan.textContent += text[ci];
+    ci++;
+    if (ci >= text.length) { si++; ci = 0; curSpan = null; }
+    setTimeout(step, 16 + Math.random() * 26);
+  }
+  step();
+}
+
+/* ============================================================
+ *  主循环
+ * ============================================================ */
+let mouseNX = 0;
+window.addEventListener('mousemove', (e) => {
+  mouseNX = (e.clientX / window.innerWidth) * 2 - 1;
+});
+
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  T += dt;
+
+  prog += (target - prog) * Math.min(1, dt * 2.2);
+  treeUniforms.uTime.value = T;
+  treeUniforms.uProgress.value = prog;
+
+  heartMat.opacity = Math.max(0, 1 - prog * 1.6);
+  const hs = (1 + 0.06 * Math.sin(T * 2.2)) * (1 - prog * 0.5);
+  heart.scale.setScalar(Math.max(0.001, hs));
+  heart.rotation.y = Math.sin(T * 0.5) * 0.18;
+
+  groundGlow.material.opacity = 0.34 * (1 - prog * 0.7);
+  backGlow.material.opacity = 0.15 * (1 - prog * 0.6);
+
+  const sp = snowGeo.attributes.position.array;
+  for (let i = 0; i < SNOW_N; i++) {
+    const d = snowData[i];
+    sp[i * 3 + 1] -= d.v * dt;
+    sp[i * 3] += Math.sin(T * 0.8 + d.ph) * 0.12 * dt;
+    if (sp[i * 3 + 1] < -0.5) {
+      sp[i * 3 + 1] = 26;
+      sp[i * 3] = (Math.random() - 0.5) * 38;
+      sp[i * 3 + 2] = (Math.random() - 0.6) * 24;
+    }
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  stars.rotation.y += dt * 0.004;
+
+  camera.position.x = mouseNX * 1.2;
+  camera.lookAt(0, 6.2, 0);
+
+  updateButterflies(dt);
+  detectGesture();
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  treeUniforms.uPixelRatio.value = renderer.getPixelRatio();
+});
+
+/* ============================================================
+ *  开场
+ * ============================================================ */
+spawnButterflies(true);   // 蝴蝶从四周飞来
+target = 0;               // 聚拢成树
+tick();
+setTimeout(() => {
+  typeCode();
+  if (hintEl) setTimeout(() => { hintEl.style.transition = 'opacity 2s'; hintEl.style.opacity = '0.25'; }, 9000);
+}, 700);
+</script>
+</body>
+</html>
